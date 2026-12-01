@@ -841,8 +841,9 @@ describe('/stale key state/', () => {
     }
 
     // Binds a set of combos that overlap the way real shortcuts do, and returns
-    // a function that plays a list of steps (`+key` presses, `-key` releases)
-    // and reports the handlers that fired, in order.
+    // a function that plays a list of steps (`+key` presses, `-key` releases,
+    // `*key` is a key repeat of a held key) and reports the handlers that fired,
+    // in order.
     const bindShortcuts = () => {
       const keystrokes = createTestKeystrokes()
       const fired: string[] = []
@@ -856,6 +857,7 @@ describe('/stale key state/', () => {
         'shift + f',
         'shift + arrowleft',
         'alt + arrowleft',
+        'control + arrowleft',
         'control + k, b',
       ]
       for (const combo of combos) {
@@ -867,8 +869,8 @@ describe('/stale key state/', () => {
       return (...steps: string[]) => {
         for (const step of steps) {
           const key = step.slice(1)
-          if (step[0] === '+') keystrokes.press(ev(key, codes[key]))
-          else keystrokes.release(ev(key, codes[key]))
+          if (step[0] === '-') keystrokes.release(ev(key, codes[key]))
+          else keystrokes.press(ev(key, codes[key]))
         }
         return fired
       }
@@ -955,6 +957,55 @@ describe('/stale key state/', () => {
         '+control + k, b',
         '-control + k, b',
       ])
+    })
+
+    // A held letter keeps repeating on macOS after shift is pressed, and those
+    // repeats go to `shift + f`. The `f` combo must still be released, or a
+    // consumer that runs a loop while `f` is held never stops it.
+    it('releases a combo when later key repeats went to a more specific combo', () => {
+      expect(bindShortcuts()('+f', '+shift', '*f', '-f', '-shift')).toEqual([
+        '+f',
+        '+shift + f',
+        '-f',
+        '-shift + f',
+      ])
+      expect(
+        bindShortcuts()(
+          '+arrowleft',
+          '+alt',
+          '*arrowleft',
+          '-arrowleft',
+          '-alt',
+        ),
+      ).toEqual([
+        '+arrowleft',
+        '+alt + arrowleft',
+        '-arrowleft',
+        '-alt + arrowleft',
+      ])
+      expect(
+        bindShortcuts()(
+          '+arrowleft',
+          '+control',
+          '*arrowleft',
+          '-control',
+          '-arrowleft',
+        ),
+      ).toEqual([
+        '+arrowleft',
+        '+control + arrowleft',
+        '-control + arrowleft',
+        '-arrowleft',
+      ])
+    })
+
+    // Known limitation: a sequence only advances once all keys are released.
+    // When the next key goes down before the previous one is up, the plain key
+    // fires instead. Upstream fires nothing at all in this case.
+    it('does not complete a sequence while a key of the previous one is held', () => {
+      expect(
+        bindShortcuts()('+control', '+k', '-control', '+b', '-k', '-b'),
+      ).toEqual(['+b', '-b'])
     })
   })
 

@@ -535,6 +535,11 @@ the most specific ones, and `_handleKeyRelease` releases them via
 Only the combos the pressed key takes part in compete (`KeyComboState#claims`).
 Combos on other held keys are left alone, see 7.
 
+A key repeat can pick other winners than the first keydown did: hold `f`, press
+shift, and the repeats of `f` go to `shift + f`. So the combos recorded for a key
+in `_keyCombosPressedByKey` are only ever added to while the key is held, never
+replaced. Otherwise the keyup would not release `f`.
+
 The motivation is that shortcuts are frequently sub-combos of one another: in
 WEBKNOSSOS `b` sets a branch point while `control + k, b` switches to the brush
 tool. Without this, completing the longer combo also fires the shorter one. Only
@@ -614,7 +619,9 @@ Two consequences to be aware of:
   modifier it has no combo with. A consumer that wants `f` to stay quiet while
   alt is down has to check the event itself.
 - A multi-sequence combo only advances once all keys are released, so
-  `control + k, b` does not complete while an unrelated key stays held.
+  `control + k, b` does not complete while an unrelated key stays held. The same
+  applies when typing fast: if `b` goes down before `k` is up, the plain `b`
+  fires instead.
 
 ## Releasing this fork
 

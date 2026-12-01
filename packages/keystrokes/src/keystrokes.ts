@@ -431,20 +431,23 @@ export class Keystrokes<
         ...pressedCombos.map((combo) => combo.sequenceLength),
       )
 
-      const activatedCombos: KeyComboState<
-        OriginalEvent,
-        KeyEventProps,
-        KeyComboEventProps
-      >[] = []
+      // A repeated keydown of a held key can pick different winners than its
+      // first keydown did: hold `f`, press shift, and the repeats of `f` now go
+      // to `shift + f`. The combos activated before must stay recorded, or the
+      // keyup never releases them. So add to the list instead of replacing it.
+      const activatedCombos = this._keyCombosPressedByKey.get(identity) ?? []
       for (const combo of pressedCombos) {
         // The most specific match wins: the longest sequence (`control + k, b`
         // over `b`), and among those the combo matching the most held keys
         // (`shift + f` over `f`).
+        // A combo that loses stays marked as pressed in its own state without
+        // having fired. That is harmless: its handlers only see a release after
+        // a press, and the mark is cleared the next time it really fires.
         if (combo.sequenceLength !== maxSequenceLength) continue
         if (claimingCombos.some((other) => other.isMoreSpecificThan(combo)))
           continue
         combo.executePressed(event)
-        activatedCombos.push(combo)
+        if (!activatedCombos.includes(combo)) activatedCombos.push(combo)
       }
 
       if (activatedCombos.length > 0) {
