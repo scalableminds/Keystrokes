@@ -1058,15 +1058,85 @@ describe('/stale key state/', () => {
       )
     })
 
-    it('reports a watched combo as pressed only while it would win', () => {
+    it('reports a watched combo by its held keys, without competing', () => {
       const keystrokes = createTestKeystrokes()
       keystrokes.bindKeyCombo('shift + f', () => {})
       keystrokes.press(ev('shift', 'ShiftLeft'))
       keystrokes.press(ev('f', 'KeyF'))
-      expect(keystrokes.checkKeyCombo('f')).toBe(false)
-      expect(keystrokes.checkKeyCombo('shift + f')).toBe(true)
-      keystrokes.release(ev('shift', 'ShiftLeft'))
       expect(keystrokes.checkKeyCombo('f')).toBe(true)
+      expect(keystrokes.checkKeyCombo('shift')).toBe(true)
+      expect(keystrokes.checkKeyCombo('shift + f')).toBe(true)
+      keystrokes.press(ev('control', 'ControlLeft'))
+      expect(keystrokes.checkKeyCombo('f')).toBe(false)
+    })
+
+    it('does not let a combo that lost without firing win later', () => {
+      const keystrokes = createTestKeystrokes()
+      const fired: string[] = []
+      for (const combo of ['a', 'a, b', 'shift + b']) {
+        keystrokes.bindKeyCombo(combo, {
+          onPressed: () => fired.push(`+${combo}`),
+          onReleased: () => fired.push(`-${combo}`),
+        })
+      }
+      const play = (...steps: string[]) => {
+        for (const step of steps) {
+          const key = step.slice(1)
+          const code = key === 'shift' ? 'ShiftLeft' : `Key${key.toUpperCase()}`
+          if (step[0] === '-') keystrokes.release(ev(key, code))
+          else keystrokes.press(ev(key, code))
+        }
+      }
+      play('+a', '-a', '+shift', '+b', '-b', '-shift', '+a', '-a', '+a', '-a')
+      expect(fired).toEqual([
+        '+a',
+        '-a',
+        '+shift + b',
+        '-shift + b',
+        '+a',
+        '-a',
+        '+a',
+        '-a',
+      ])
+    })
+
+    it('does not complete a sequence with a key pressed before it began', () => {
+      // `b` went down while `control + k` was still held, so it belongs to
+      // neither: the plain `b` is blocked by control, and the sequence does not
+      // complete on the repeats of `b`.
+      expect(
+        bindShortcuts()('+control', '+k', '+b', '-k', '-control', '*b', '-b'),
+      ).toEqual(['+b', '-b'])
+    })
+
+    it('keeps waiting for the next sequence when a key held from before goes up', () => {
+      expect(
+        bindShortcuts()(
+          '+d',
+          '+control',
+          '+k',
+          '-k',
+          '-control',
+          '-d',
+          '+b',
+          '-b',
+        ),
+      ).toEqual(['+d', '-d', '+control + k, b', '-control + k, b'])
+    })
+
+    it('lets control be pressed again between the sequences', () => {
+      expect(
+        bindShortcuts()(
+          '+control',
+          '+k',
+          '-k',
+          '-control',
+          '+control',
+          '+b',
+          '-b',
+          '-control',
+        ),
+      ).toEqual(['+control + k, b', '-control + k, b'])
     })
 
     it('keeps a watched combo pressed when an unrelated key is released', () => {

@@ -537,9 +537,13 @@ The order matters. With `control + k, b` and `shift + b` bound, typing
 `shift + b` would lose on sequence length and knock out `control + k, b` on
 specificity, and nothing would fire.
 
-`checkKeyCombo` applies the same rules against the bound combos sharing its
-keys: while shift and f are held, `checkKeyCombo('f')` is false if `shift + f`
-is bound. `checkKeyComboSequenceIndex` does not.
+A combo that completes but loses without firing drops its pressed mark as soon
+as its progress resets, so it cannot win later on sequence length while it is
+only part way through.
+
+`checkKeyCombo` does not compete: it reports whether the combo's keys are held.
+While shift and f are held, `checkKeyCombo('f')` is true even if `shift + f` is
+bound. A held control, meta or alt it does not name makes it false, see 7.
 
 Only the combos the pressed key takes part in compete (`KeyComboState#claims`).
 Combos on other held keys are left alone, see 7.
@@ -630,12 +634,17 @@ Exceptions and consequences:
 - Releasing an unrelated key does not reset a combo, so a combo watched with
   `checkKeyCombo` stays pressed.
 - A multi-sequence combo advances as soon as one key of the completed sequence
-  goes up, not once all keys are released. So `control + k, b` completes when `b`
-  goes down before `k` is up, and when control stays held throughout (ctrl+k,
-  ctrl+b). Keys of an earlier sequence that are still held are not unrelated:
-  they do not block the next sequence, and a held control from `control + k`
-  keeps the plain `b` from firing. A key pressed and released between two
-  sequences abandons the combo, as upstream.
+  goes up, not once all keys are released. So `control + k, b` completes when
+  control goes up first and `b` goes down before `k` is up, and when control
+  stays held throughout, or is pressed again, for ctrl+k, ctrl+b. A modifier
+  named by an earlier sequence does not block the next one, while a held control
+  still keeps the plain `b` from firing.
+- A key that was already down when a sequence advanced cannot complete the next
+  one. If `b` goes down while `control + k` is still fully held, neither the
+  sequence nor (with control held) the plain `b` fires.
+- While a combo waits for its next sequence, keys that were down when the
+  sequence advanced may go up. A key pressed and released in between abandons the
+  combo, as upstream.
 
 ## Releasing this fork
 

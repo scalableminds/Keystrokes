@@ -161,6 +161,10 @@ export class KeyComboState<OriginalEvent, KeyEventProps, KeyComboEventProps> {
   private _earlierSequenceKeyPresses: Set<
     KeyPress<OriginalEvent, KeyEventProps>
   >
+  // Keys that were already down when the combo advanced to its current
+  // sequence without being part of an earlier one. They were pressed before the
+  // sequence began, so they cannot complete it.
+  private _keyPressesBeforeSequence: Set<KeyPress<OriginalEvent, KeyEventProps>>
 
   constructor(
     keyCombo: string,
@@ -186,6 +190,7 @@ export class KeyComboState<OriginalEvent, KeyEventProps, KeyComboEventProps> {
     this._isPressedWithFinalUnit = null
     this._matchedKeyPresses = new Set()
     this._earlierSequenceKeyPresses = new Set()
+    this._keyPressesBeforeSequence = new Set()
   }
 
   /**
@@ -227,6 +232,7 @@ export class KeyComboState<OriginalEvent, KeyEventProps, KeyComboEventProps> {
     // keep claiming the keys that remain held.
     this._matchedKeyPresses = new Set()
     this._earlierSequenceKeyPresses = new Set()
+    this._keyPressesBeforeSequence = new Set()
   }
 
   /**
@@ -238,16 +244,6 @@ export class KeyComboState<OriginalEvent, KeyEventProps, KeyComboEventProps> {
       (this.isPressed || this._movingToNextSequenceAt !== 0) &&
       this._matchedKeyPresses.has(keyPress)
     )
-  }
-
-  /** Whether this combo claims any of the held keys the other one matches. */
-  claimsAnyKeyOf(
-    other: KeyComboState<OriginalEvent, KeyEventProps, KeyComboEventProps>,
-  ) {
-    for (const keyPress of other._matchedKeyPresses) {
-      if (this.claims(keyPress)) return true
-    }
-    return false
   }
 
   /** Whether this combo matches all held keys the other one does, and more. */
@@ -312,10 +308,11 @@ export class KeyComboState<OriginalEvent, KeyEventProps, KeyComboEventProps> {
     const reset = () => {
       this._resetProgress()
 
-      // In the case of key combos that are used by checkKeyCombo, we need to
-      // clear the final unit for it because the executeReleased will not be
-      // called.
-      if (this._handlerState.isEmpty) {
+      // Clear the pressed mark when no executeReleased will follow: for key
+      // combos that are used by checkKeyCombo, and for combos that completed but
+      // lost to a more specific one without firing. A stale mark would let a
+      // multi-sequence combo win on sequence length while it is part way through.
+      if (this._handlerState.isEmpty || !this._handlerState.isPressed) {
         this._isPressedWithFinalUnit = null
       }
     }
@@ -347,6 +344,7 @@ export class KeyComboState<OriginalEvent, KeyEventProps, KeyComboEventProps> {
       for (const key of unit) {
         let keyIndex = -1
         for (let i = searchFrom; i < activeKeyPresses.length; i += 1) {
+          if (this._keyPressesBeforeSequence.has(activeKeyPresses[i])) continue
           if (
             activeKeyPresses[i].key === key ||
             activeKeyPresses[i].aliases.has(key)
@@ -381,17 +379,27 @@ export class KeyComboState<OriginalEvent, KeyEventProps, KeyComboEventProps> {
         if (!matchUnit(previousUnit)) return reset()
       }
 
-      // While waiting for the next sequence, the keys of the earlier ones may
-      // still go up. Any other key that was typed in between abandons the combo.
+      // While waiting for the next sequence, keys that were already down when
+      // it began may still go up. Any other key that was typed in between
+      // abandons the combo.
       if (this._sequenceIndex > 0 && this._unitIndex === 0) {
-        const stillHeld = new Set(
-          [...this._earlierSequenceKeyPresses].filter((p) =>
-            activeKeyPresses.includes(p),
-          ),
+        const isHeld = (p: KeyPress<OriginalEvent, KeyEventProps>) =>
+          activeKeyPresses.includes(p)
+        const trackedCount =
+          this._earlierSequenceKeyPresses.size +
+          this._keyPressesBeforeSequence.size
+        this._earlierSequenceKeyPresses = new Set(
+          [...this._earlierSequenceKeyPresses].filter(isHeld),
         )
-        if (stillHeld.size === this._earlierSequenceKeyPresses.size)
+        this._keyPressesBeforeSequence = new Set(
+          [...this._keyPressesBeforeSequence].filter(isHeld),
+        )
+        if (
+          this._earlierSequenceKeyPresses.size +
+            this._keyPressesBeforeSequence.size ===
+          trackedCount
+        )
           return reset()
-        this._earlierSequenceKeyPresses = stillHeld
       }
       return
     }
@@ -416,14 +424,20 @@ export class KeyComboState<OriginalEvent, KeyEventProps, KeyComboEventProps> {
       this._unitIndex += 1
     }
 
-    // A held modifier the combo does not name blocks it, unless an earlier
-    // sequence of the combo used it.
+    // A held modifier the combo does not name blocks it. Modifiers named by an
+    // earlier sequence do not, so control can stay held, or be pressed again,
+    // between `control + k` and `b`.
+    const namedEarlier = new Set(
+      this._parsedKeyCombo.slice(0, this._sequenceIndex).flat(2),
+    )
     for (const keyPress of activeKeyPresses) {
       if (
         !matchedKeyPresses.has(keyPress) &&
         !this._earlierSequenceKeyPresses.has(keyPress) &&
         blockingModifiers.some(
-          (m) => keyPress.key === m || keyPress.aliases.has(m),
+          (m) =>
+            !namedEarlier.has(m) &&
+            (keyPress.key === m || keyPress.aliases.has(m)),
         )
       )
         return reset()
@@ -454,10 +468,15 @@ export class KeyComboState<OriginalEvent, KeyEventProps, KeyComboEventProps> {
   private _advanceSequence(
     activeKeyPresses: KeyPress<OriginalEvent, KeyEventProps>[],
   ) {
+    const earlier = new Set([
+      ...this._earlierSequenceKeyPresses,
+      ...this._matchedKeyPresses,
+    ])
     this._earlierSequenceKeyPresses = new Set(
-      [...this._earlierSequenceKeyPresses, ...this._matchedKeyPresses].filter(
-        (p) => activeKeyPresses.includes(p),
-      ),
+      activeKeyPresses.filter((p) => earlier.has(p)),
+    )
+    this._keyPressesBeforeSequence = new Set(
+      activeKeyPresses.filter((p) => !earlier.has(p)),
     )
     this._matchedKeyPresses = new Set()
     this._movingToNextSequenceAt = 0

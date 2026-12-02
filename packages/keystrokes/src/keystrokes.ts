@@ -249,20 +249,13 @@ export class Keystrokes<
   }
 
   /**
-   * Whether the key combo is pressed and would win against the bound combos
-   * sharing its keys, the same way a bound combo's handler would fire: while
-   * shift and f are held, `checkKeyCombo('f')` is false if `shift + f` is bound.
+   * Whether the key combo's keys are held. Unlike a bound combo, this does not
+   * compete with other combos: while shift and f are held, `checkKeyCombo('f')`
+   * is true even if `shift + f` is bound.
    */
   checkKeyCombo(keyCombo: string) {
     const keyComboState = this._ensureCachedKeyComboState(keyCombo)
-    if (!keyComboState.isPressed) return false
-    const rivals = this._keyComboStatesArray.filter((combo) =>
-      combo.claimsAnyKeyOf(keyComboState),
-    )
-    return this._pickWinners(
-      [keyComboState, ...rivals.filter((combo) => combo.isPressed)],
-      [keyComboState, ...rivals],
-    ).includes(keyComboState)
+    return keyComboState.isPressed
   }
 
   checkKeyComboSequenceIndex(keyCombo: string) {
