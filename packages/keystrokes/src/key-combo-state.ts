@@ -313,21 +313,6 @@ export class KeyComboState<OriginalEvent, KeyEventProps, KeyComboEventProps> {
     const previousUnits = sequence.slice(0, this._unitIndex)
     const remainingUnits = sequence.slice(this._unitIndex)
 
-    // if we do not have new keys pressed, and we are not advancing to the next
-    // sequence, then we reset. If we are advancing to the next sequence but
-    // the timeout has passed then we reset. If no keys are pressed then we
-    // advance to the next sequence.
-    if (hasReleasedKeys) {
-      if (this._movingToNextSequenceAt === 0) return reset()
-      if (this._movingToNextSequenceAt + sequenceTimeout < Date.now()) return
-      if (activeKeysCount !== 0) return
-      this._movingToNextSequenceAt = 0
-      this._sequenceIndex += 1
-      this._sequenceAdvancedAt = Date.now()
-      this._unitIndex = 0
-      return
-    }
-
     // Matching ignores held keys that are not part of the combo, so independent
     // combos can be held at the same time (`d` together with `arrowleft`). Units
     // still have to be pressed in order: a unit is only searched for behind the
@@ -354,6 +339,30 @@ export class KeyComboState<OriginalEvent, KeyEventProps, KeyComboEventProps> {
       for (const i of foundIndices) matchedKeyPresses.add(activeKeyPresses[i])
       searchFrom = Math.max(...foundIndices) + 1
       return true
+    }
+
+    // If keys were released and we are not advancing to the next sequence, we
+    // reset, but only if one of the combo's own keys went up. An unrelated key
+    // going up changes nothing for it. A combo with no keys of its current
+    // sequence held is always reset, so a key typed between `control + k` and
+    // `b` still abandons the combo. If we are advancing to the next sequence
+    // but the timeout has passed then we do nothing. If no keys are pressed
+    // then we advance to the next sequence.
+    if (hasReleasedKeys) {
+      if (this._movingToNextSequenceAt === 0) {
+        if (previousUnits.length === 0) return reset()
+        for (const previousUnit of previousUnits) {
+          if (!matchUnit(previousUnit)) return reset()
+        }
+        return
+      }
+      if (this._movingToNextSequenceAt + sequenceTimeout < Date.now()) return
+      if (activeKeysCount !== 0) return
+      this._movingToNextSequenceAt = 0
+      this._sequenceIndex += 1
+      this._sequenceAdvancedAt = Date.now()
+      this._unitIndex = 0
+      return
     }
 
     // go through each each previous unit. If any are no longer pressed then

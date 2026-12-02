@@ -1008,6 +1008,53 @@ describe('/stale key state/', () => {
       ])
     })
 
+    it('fires a shorter combo that is more specific than a longer sequence', () => {
+      const keystrokes = createTestKeystrokes()
+      const fired: string[] = []
+      for (const combo of ['control + k, b', 'shift + b', 'b']) {
+        keystrokes.bindKeyCombo(combo, {
+          onPressed: () => fired.push(`+${combo}`),
+          onReleased: () => fired.push(`-${combo}`),
+        })
+      }
+      const steps = ['+control', '+k', '-k', '-control', '+shift', '+b', '-b']
+      for (const step of steps) {
+        const key = step.slice(1)
+        const code = key === 'shift' ? 'ShiftLeft' : codes[key]
+        if (step[0] === '-') keystrokes.release(ev(key, code))
+        else keystrokes.press(ev(key, code))
+      }
+
+      expect(fired).toEqual(['+shift + b', '-shift + b'])
+    })
+
+    it('abandons a sequence when another key is typed before its next part', () => {
+      expect(
+        bindShortcuts()(
+          '+control',
+          '+k',
+          '-k',
+          '-control',
+          '+d',
+          '-d',
+          '+b',
+          '-b',
+        ),
+      ).toEqual(['+d', '-d', '+b', '-b'])
+    })
+
+    it('keeps a checked combo pressed when an unrelated key is released', () => {
+      const keystrokes = createTestKeystrokes()
+
+      keystrokes.press(ev('d', 'KeyD'))
+      keystrokes.press(ev('arrowleft', 'ArrowLeft'))
+      expect(keystrokes.checkKeyCombo('d')).toBe(true)
+      keystrokes.release(ev('arrowleft', 'ArrowLeft'))
+
+      expect(keystrokes.checkKeyCombo('d')).toBe(true)
+      expect(keystrokes.checkKeyCombo('d')).toBe(true)
+    })
+
     // Known limitation: a sequence only advances once all keys are released.
     // When the next key goes down before the previous one is up, the plain key
     // fires instead. Upstream fires nothing at all in this case.

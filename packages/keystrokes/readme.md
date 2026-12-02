@@ -527,13 +527,22 @@ When a keypress completes several combos at once, `_handleKeyPress` executes onl
 the most specific ones, and `_handleKeyRelease` releases them via
 `_keyCombosPressedByKey`. Two rules apply, in this order:
 
-1. The largest `sequenceLength` wins: `control + k, b` beats `b`.
-2. Among those, a combo loses to one that matches all of its held keys and more:
-   `shift + f` beats `f`. A combo that just completed a non-final sequence counts
-   here too, so typing `control + k` does not fire `k`.
+1. A combo loses to one that matches all of its held keys and more: `shift + f`
+   beats `f`. A combo that just completed a non-final sequence counts here too,
+   so typing `control + k` does not fire `k`.
+2. Among the rest, the largest `sequenceLength` wins: `control + k, b` beats `b`.
+
+The order matters. With `control + k, b` and `shift + b` bound, typing
+`control + k` and then `shift + b` fires `shift + b`. In the other order, the
+longer sequence would knock out `shift + b` and then lose to it, so nothing
+would fire.
 
 Only the combos the pressed key takes part in compete (`KeyComboState#claims`).
 Combos on other held keys are left alone, see 7.
+
+`checkKeyCombo` does not take part in this. It only reports whether the combo's
+keys are held: while shift and f are held, both `checkKeyCombo('f')` and
+`checkKeyCombo('shift + f')` return true.
 
 A key repeat can pick other winners than the first keydown did: hold `f`, press
 shift, and the repeats of `f` go to `shift + f`. So the combos recorded for a key
@@ -605,7 +614,8 @@ Upstream matches combos positionally: each unit is only searched in a window
 starting at the current offset into the held-key list. As a result, while any
 unrelated key is held, no single-key combo matches at all. This fork scans the
 whole held-key list and ignores keys that are not part of the combo. Units still
-have to be pressed in order (`a > b`). See `updateState` in `key-combo-state.ts`.
+have to be pressed in order (`a > b`). Releasing an unrelated key does not reset
+a combo either. See `updateState` in `key-combo-state.ts`.
 
 The motivation is holding independent shortcuts together: in WEBKNOSSOS `d` and
 `f` move through the slices while the arrow keys move within the plane, and
