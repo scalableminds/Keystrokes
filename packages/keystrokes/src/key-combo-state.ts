@@ -212,6 +212,9 @@ export class KeyComboState<OriginalEvent, KeyEventProps, KeyComboEventProps> {
     this._sequenceAdvancedAt = 0
     this._unitIndex = 0
     this._lastActiveKeyPresses.length = 0
+    // A combo still marked as pressed after one of its keys went up must not
+    // keep claiming the keys that remain held.
+    this._matchedKeyPresses = new Set()
   }
 
   /**

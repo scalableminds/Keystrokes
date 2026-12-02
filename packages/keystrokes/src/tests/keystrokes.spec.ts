@@ -999,6 +999,15 @@ describe('/stale key state/', () => {
       ])
     })
 
+    it('falls back to the plain key once the modifier is released first', () => {
+      expect(bindShortcuts()('+shift', '+f', '-shift', '*f', '-f')).toEqual([
+        '+shift + f',
+        '+f',
+        '-shift + f',
+        '-f',
+      ])
+    })
+
     // Known limitation: a sequence only advances once all keys are released.
     // When the next key goes down before the previous one is up, the plain key
     // fires instead. Upstream fires nothing at all in this case.
