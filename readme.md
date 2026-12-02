@@ -525,12 +525,25 @@ on a punctuation key survive a keyboard-layout change. Related upstream requests
 
 When a keypress completes several combos at once, `_handleKeyPress` executes only
 the most specific ones, and `_handleKeyRelease` releases them via
-`_keyCombosPressedByKey`. Two rules apply, in this order:
+`_keyCombosPressedByKey`. Two rules apply, in this order (`_pickWinners`):
 
-1. The largest `sequenceLength` wins: `control + k, b` beats `b`.
-2. Among those, a combo loses to one that matches all of its held keys and more:
-   `shift + f` beats `f`. A combo that just completed a non-final sequence counts
-   here too, so typing `control + k` does not fire `k`.
+1. A combo loses to one that matches all of its held keys and more: `shift + f`
+   beats `f`. A combo that just completed a non-final sequence counts here too,
+   so typing `control + k` does not fire `k`.
+2. Among the rest, the largest `sequenceLength` wins: `control + k, b` beats `b`.
+
+The order matters. With `control + k, b` and `shift + b` bound, typing
+`control + k` and then shift+b fires `shift + b`. The other way round,
+`shift + b` would lose on sequence length and knock out `control + k, b` on
+specificity, and nothing would fire.
+
+A combo that completes but loses without firing drops its pressed mark as soon
+as its progress resets, so it cannot win later on sequence length while it is
+only part way through.
+
+`checkKeyCombo` does not compete: it reports whether the combo's keys are held.
+While shift and f are held, `checkKeyCombo('f')` is true even if `shift + f` is
+bound. A held control, meta or alt it does not name makes it false, see 7.
 
 Only the combos the pressed key takes part in compete (`KeyComboState#claims`).
 Combos on other held keys are left alone, see 7.
@@ -613,15 +626,25 @@ holding both moves diagonally
 ([scalableminds/webknossos#10456](https://github.com/scalableminds/webknossos/issues/10456)).
 It also means a stranded key no longer disables unrelated shortcuts.
 
-Two consequences to be aware of:
+Exceptions and consequences:
 
-- A key that is bound on its own fires while any other key is held, including a
-  modifier it has no combo with. A consumer that wants `f` to stay quiet while
-  alt is down has to check the event itself.
-- A multi-sequence combo only advances once all keys are released, so
-  `control + k, b` does not complete while an unrelated key stays held. The same
-  applies when typing fast: if `b` goes down before `k` is up, the plain `b`
-  fires instead.
+- A held control, meta or alt still blocks every combo that does not name it,
+  as upstream, so `f` does not fire as part of cmd+f or ctrl+f. Shift does not
+  block: with only `f` bound, shift+f fires `f`.
+- Releasing an unrelated key does not reset a combo, so a combo watched with
+  `checkKeyCombo` stays pressed.
+- A multi-sequence combo advances as soon as one key of the completed sequence
+  goes up, not once all keys are released. So `control + k, b` completes when
+  control goes up first and `b` goes down before `k` is up, and when control
+  stays held throughout, or is pressed again, for ctrl+k, ctrl+b. A modifier
+  named by an earlier sequence does not block the next one, while a held control
+  still keeps the plain `b` from firing.
+- A key that was already down when a sequence advanced cannot complete the next
+  one. If `b` goes down while `control + k` is still fully held, neither the
+  sequence nor (with control held) the plain `b` fires.
+- While a combo waits for its next sequence, keys that were down when the
+  sequence advanced may go up. A key pressed and released in between abandons the
+  combo, as upstream.
 
 ## Releasing this fork
 

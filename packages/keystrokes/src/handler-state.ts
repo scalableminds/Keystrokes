@@ -40,6 +40,10 @@ export class HandlerState<Event> {
     }
   }
 
+  get isPressed() {
+    return this._isPressed
+  }
+
   get isEmpty() {
     return !this._onPressed && !this._onPressedWithRepeat && !this._onReleased
   }

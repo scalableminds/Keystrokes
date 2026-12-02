@@ -248,6 +248,11 @@ export class Keystrokes<
     )
   }
 
+  /**
+   * Whether the key combo's keys are held. Unlike a bound combo, this does not
+   * compete with other combos: while shift and f are held, `checkKeyCombo('f')`
+   * is true even if `shift + f` is bound.
+   */
   checkKeyCombo(keyCombo: string) {
     const keyComboState = this._ensureCachedKeyComboState(keyCombo)
     return keyComboState.isPressed
@@ -318,9 +323,10 @@ export class Keystrokes<
    * through a key combo. Call this whenever keyups may have been missed — the
    * page regaining focus, or a modal that stopped propagation of key events.
    *
-   * Without a way to do this a single missed keyup is unrecoverable: a stranded
-   * key stops all single key combos from matching, and a combo left marked as
-   * pressed keeps suppressing shorter combos (see the readme).
+   * Without a way to do this a single missed keyup is unrecoverable: a combo
+   * left marked as pressed keeps suppressing the less specific combos on its
+   * keys, and a stranded modifier blocks every combo that does not name it (see
+   * the readme).
    */
   releaseAllKeys() {
     const heldKeyPresses = [...this._activeKeyPresses]
@@ -424,36 +430,53 @@ export class Keystrokes<
     const claimingCombos = this._keyComboStatesArray.filter((combo) =>
       combo.claims(keyPress),
     )
-    const pressedCombos = claimingCombos.filter((combo) => combo.isPressed)
+    const winners = this._pickWinners(
+      claimingCombos.filter((combo) => combo.isPressed),
+      claimingCombos,
+    )
 
-    if (pressedCombos.length > 0) {
-      const maxSequenceLength = Math.max(
-        ...pressedCombos.map((combo) => combo.sequenceLength),
-      )
-
+    if (winners.length > 0) {
       // A repeated keydown of a held key can pick different winners than its
       // first keydown did: hold `f`, press shift, and the repeats of `f` now go
       // to `shift + f`. The combos activated before must stay recorded, or the
       // keyup never releases them. So add to the list instead of replacing it.
       const activatedCombos = this._keyCombosPressedByKey.get(identity) ?? []
-      for (const combo of pressedCombos) {
-        // The most specific match wins: the longest sequence (`control + k, b`
-        // over `b`), and among those the combo matching the most held keys
-        // (`shift + f` over `f`).
+      for (const combo of winners) {
         // A combo that loses stays marked as pressed in its own state without
         // having fired. That is harmless: its handlers only see a release after
         // a press, and the mark is cleared the next time it really fires.
-        if (combo.sequenceLength !== maxSequenceLength) continue
-        if (claimingCombos.some((other) => other.isMoreSpecificThan(combo)))
-          continue
         combo.executePressed(event)
         if (!activatedCombos.includes(combo)) activatedCombos.push(combo)
       }
-
-      if (activatedCombos.length > 0) {
-        this._keyCombosPressedByKey.set(identity, activatedCombos)
-      }
+      this._keyCombosPressedByKey.set(identity, activatedCombos)
     }
+  }
+
+  /**
+   * The most specific of the pressed combos win. First, a combo loses to any
+   * rival that matches all of its held keys and more (`shift + f` over `f`).
+   * Among the rest, the longest sequence wins (`control + k, b` over `b`). The
+   * order matters: a longer sequence that a shorter but more specific combo
+   * beats must not knock that combo out in turn, or nothing fires.
+   */
+  private _pickWinners(
+    pressedCombos: KeyComboState<
+      OriginalEvent,
+      KeyEventProps,
+      KeyComboEventProps
+    >[],
+    rivals: KeyComboState<OriginalEvent, KeyEventProps, KeyComboEventProps>[],
+  ) {
+    const unbeaten = pressedCombos.filter(
+      (combo) => !rivals.some((other) => other.isMoreSpecificThan(combo)),
+    )
+    if (unbeaten.length === 0) return []
+    const maxSequenceLength = Math.max(
+      ...unbeaten.map((combo) => combo.sequenceLength),
+    )
+    return unbeaten.filter(
+      (combo) => combo.sequenceLength === maxSequenceLength,
+    )
   }
 
   private _handleKeyRelease(event: KeyEvent<OriginalEvent, KeyEventProps>) {

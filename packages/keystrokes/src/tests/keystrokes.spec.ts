@@ -838,6 +838,7 @@ describe('/stale key state/', () => {
       shift: 'ShiftLeft',
       alt: 'AltLeft',
       control: 'ControlLeft',
+      meta: 'MetaLeft',
     }
 
     // Binds a set of combos that overlap the way real shortcuts do, and returns
@@ -855,6 +856,7 @@ describe('/stale key state/', () => {
         'arrowleft',
         'arrowup',
         'shift + f',
+        'shift + b',
         'shift + arrowleft',
         'alt + arrowleft',
         'control + arrowleft',
@@ -1008,13 +1010,143 @@ describe('/stale key state/', () => {
       ])
     })
 
-    // Known limitation: a sequence only advances once all keys are released.
-    // When the next key goes down before the previous one is up, the plain key
-    // fires instead. Upstream fires nothing at all in this case.
-    it('does not complete a sequence while a key of the previous one is held', () => {
+    it('completes a sequence when the next key goes down before the previous one is up', () => {
       expect(
         bindShortcuts()('+control', '+k', '-control', '+b', '-k', '-b'),
+      ).toEqual(['+control + k, b', '-control + k, b'])
+      // control + k, control + b without letting go of control
+      expect(
+        bindShortcuts()('+control', '+k', '-k', '+b', '-b', '-control'),
+      ).toEqual(['+control + k, b', '-control + k, b'])
+    })
+
+    it('abandons a sequence when another key is typed in between', () => {
+      expect(
+        bindShortcuts()('+control', '+k', '-k', '-control', '+d', '-d', '+b'),
+      ).toEqual(['+d', '-d', '+b'])
+    })
+
+    it('lets a shorter combo that matches more held keys win over a longer sequence', () => {
+      expect(
+        bindShortcuts()(
+          '+control',
+          '+k',
+          '-k',
+          '-control',
+          '+shift',
+          '+b',
+          '-b',
+          '-shift',
+        ),
+      ).toEqual(['+shift + b', '-shift + b'])
+    })
+
+    it('does not fire a key as part of a modifier shortcut it does not name', () => {
+      expect(bindShortcuts()('+meta', '+f', '-f', '-meta')).toEqual([])
+      expect(bindShortcuts()('+control', '+d', '-d', '-control')).toEqual([])
+      expect(bindShortcuts()('+alt', '+f', '-f', '-alt')).toEqual([])
+      // Shift is not a blocking modifier.
+      expect(bindShortcuts()('+shift', '+d', '-d', '-shift')).toEqual([
+        '+d',
+        '-d',
+      ])
+    })
+
+    it('still releases a key when a modifier goes down while it is held', () => {
+      expect(bindShortcuts()('+f', '+control', '*f', '-control', '-f')).toEqual(
+        ['+f', '-f'],
+      )
+    })
+
+    it('reports a watched combo by its held keys, without competing', () => {
+      const keystrokes = createTestKeystrokes()
+      keystrokes.bindKeyCombo('shift + f', () => {})
+      keystrokes.press(ev('shift', 'ShiftLeft'))
+      keystrokes.press(ev('f', 'KeyF'))
+      expect(keystrokes.checkKeyCombo('f')).toBe(true)
+      expect(keystrokes.checkKeyCombo('shift')).toBe(true)
+      expect(keystrokes.checkKeyCombo('shift + f')).toBe(true)
+      keystrokes.press(ev('control', 'ControlLeft'))
+      expect(keystrokes.checkKeyCombo('f')).toBe(false)
+    })
+
+    it('does not let a combo that lost without firing win later', () => {
+      const keystrokes = createTestKeystrokes()
+      const fired: string[] = []
+      for (const combo of ['a', 'a, b', 'shift + b']) {
+        keystrokes.bindKeyCombo(combo, {
+          onPressed: () => fired.push(`+${combo}`),
+          onReleased: () => fired.push(`-${combo}`),
+        })
+      }
+      const play = (...steps: string[]) => {
+        for (const step of steps) {
+          const key = step.slice(1)
+          const code = key === 'shift' ? 'ShiftLeft' : `Key${key.toUpperCase()}`
+          if (step[0] === '-') keystrokes.release(ev(key, code))
+          else keystrokes.press(ev(key, code))
+        }
+      }
+      play('+a', '-a', '+shift', '+b', '-b', '-shift', '+a', '-a', '+a', '-a')
+      expect(fired).toEqual([
+        '+a',
+        '-a',
+        '+shift + b',
+        '-shift + b',
+        '+a',
+        '-a',
+        '+a',
+        '-a',
+      ])
+    })
+
+    it('does not complete a sequence with a key pressed before it began', () => {
+      // `b` went down while `control + k` was still held, so it belongs to
+      // neither: the plain `b` is blocked by control, and the sequence does not
+      // complete on the repeats of `b`.
+      expect(
+        bindShortcuts()('+control', '+k', '+b', '-k', '-control', '*b', '-b'),
       ).toEqual(['+b', '-b'])
+    })
+
+    it('keeps waiting for the next sequence when a key held from before goes up', () => {
+      expect(
+        bindShortcuts()(
+          '+d',
+          '+control',
+          '+k',
+          '-k',
+          '-control',
+          '-d',
+          '+b',
+          '-b',
+        ),
+      ).toEqual(['+d', '-d', '+control + k, b', '-control + k, b'])
+    })
+
+    it('lets control be pressed again between the sequences', () => {
+      expect(
+        bindShortcuts()(
+          '+control',
+          '+k',
+          '-k',
+          '-control',
+          '+control',
+          '+b',
+          '-b',
+          '-control',
+        ),
+      ).toEqual(['+control + k, b', '-control + k, b'])
+    })
+
+    it('keeps a watched combo pressed when an unrelated key is released', () => {
+      const keystrokes = createTestKeystrokes()
+      keystrokes.press(ev('d', 'KeyD'))
+      keystrokes.press(ev('arrowleft', 'ArrowLeft'))
+      expect(keystrokes.checkKeyCombo('d')).toBe(true)
+      keystrokes.release(ev('arrowleft', 'ArrowLeft'))
+      expect(keystrokes.checkKeyCombo('d')).toBe(true)
+      expect(keystrokes.checkKeyCombo('d')).toBe(true)
     })
   })
 
