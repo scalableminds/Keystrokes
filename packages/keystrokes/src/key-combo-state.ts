@@ -4,6 +4,11 @@ import { KeyPress, KeyComboEventMapper } from './keystrokes'
 
 // const sequenceTimeout = 1000 * 2 // 2 seconds
 
+// Held modifiers that keep a combo from matching unless the combo names them,
+// so that `f` does not fire as part of cmd+f or ctrl+f. Shift is left out: with
+// `shift + f` bound the more specific combo wins anyway.
+const blockingModifiers = ['control', 'meta', 'alt']
+
 export type KeyComboEvent<OriginalEvent, KeyEventProps, KeyComboEventProps> =
   KeyComboEventProps & {
     keyCombo: string
@@ -151,6 +156,11 @@ export class KeyComboState<OriginalEvent, KeyEventProps, KeyComboEventProps> {
   private _lastActiveKeyCount: number
   private _isPressedWithFinalUnit: Set<string> | null
   private _matchedKeyPresses: Set<KeyPress<OriginalEvent, KeyEventProps>>
+  // Keys matched by the sequences already completed that are still held, e.g.
+  // control while typing `control + k, control + b` without letting go of it.
+  private _earlierSequenceKeyPresses: Set<
+    KeyPress<OriginalEvent, KeyEventProps>
+  >
 
   constructor(
     keyCombo: string,
@@ -175,6 +185,7 @@ export class KeyComboState<OriginalEvent, KeyEventProps, KeyComboEventProps> {
     this._lastActiveKeyCount = 0
     this._isPressedWithFinalUnit = null
     this._matchedKeyPresses = new Set()
+    this._earlierSequenceKeyPresses = new Set()
   }
 
   /**
@@ -215,6 +226,7 @@ export class KeyComboState<OriginalEvent, KeyEventProps, KeyComboEventProps> {
     // A combo still marked as pressed after one of its keys went up must not
     // keep claiming the keys that remain held.
     this._matchedKeyPresses = new Set()
+    this._earlierSequenceKeyPresses = new Set()
   }
 
   /**
@@ -226,6 +238,16 @@ export class KeyComboState<OriginalEvent, KeyEventProps, KeyComboEventProps> {
       (this.isPressed || this._movingToNextSequenceAt !== 0) &&
       this._matchedKeyPresses.has(keyPress)
     )
+  }
+
+  /** Whether this combo claims any of the held keys the other one matches. */
+  claimsAnyKeyOf(
+    other: KeyComboState<OriginalEvent, KeyEventProps, KeyComboEventProps>,
+  ) {
+    for (const keyPress of other._matchedKeyPresses) {
+      if (this.claims(keyPress)) return true
+    }
+    return false
   }
 
   /** Whether this combo matches all held keys the other one does, and more. */
@@ -313,21 +335,6 @@ export class KeyComboState<OriginalEvent, KeyEventProps, KeyComboEventProps> {
     const previousUnits = sequence.slice(0, this._unitIndex)
     const remainingUnits = sequence.slice(this._unitIndex)
 
-    // if we do not have new keys pressed, and we are not advancing to the next
-    // sequence, then we reset. If we are advancing to the next sequence but
-    // the timeout has passed then we reset. If no keys are pressed then we
-    // advance to the next sequence.
-    if (hasReleasedKeys) {
-      if (this._movingToNextSequenceAt === 0) return reset()
-      if (this._movingToNextSequenceAt + sequenceTimeout < Date.now()) return
-      if (activeKeysCount !== 0) return
-      this._movingToNextSequenceAt = 0
-      this._sequenceIndex += 1
-      this._sequenceAdvancedAt = Date.now()
-      this._unitIndex = 0
-      return
-    }
-
     // Matching ignores held keys that are not part of the combo, so independent
     // combos can be held at the same time (`d` together with `arrowleft`). Units
     // still have to be pressed in order: a unit is only searched for behind the
@@ -356,6 +363,39 @@ export class KeyComboState<OriginalEvent, KeyEventProps, KeyComboEventProps> {
       return true
     }
 
+    if (hasReleasedKeys) {
+      if (this._movingToNextSequenceAt !== 0) {
+        if (this._movingToNextSequenceAt + sequenceTimeout < Date.now()) return
+        // The completed sequence is done as soon as one of its keys goes up, so
+        // `b` can follow `control + k` before `k` (or control) is released. An
+        // unrelated key going up changes nothing.
+        for (const unit of sequence) {
+          if (!matchUnit(unit)) return this._advanceSequence(activeKeyPresses)
+        }
+        return
+      }
+
+      // Only releasing one of the combo's own keys undoes its progress. An
+      // unrelated key going up changes nothing for it.
+      for (const previousUnit of previousUnits) {
+        if (!matchUnit(previousUnit)) return reset()
+      }
+
+      // While waiting for the next sequence, the keys of the earlier ones may
+      // still go up. Any other key that was typed in between abandons the combo.
+      if (this._sequenceIndex > 0 && this._unitIndex === 0) {
+        const stillHeld = new Set(
+          [...this._earlierSequenceKeyPresses].filter((p) =>
+            activeKeyPresses.includes(p),
+          ),
+        )
+        if (stillHeld.size === this._earlierSequenceKeyPresses.size)
+          return reset()
+        this._earlierSequenceKeyPresses = stillHeld
+      }
+      return
+    }
+
     // go through each each previous unit. If any are no longer pressed then
     // we reset to the beginning of the combo.
     for (const previousUnit of previousUnits) {
@@ -374,6 +414,19 @@ export class KeyComboState<OriginalEvent, KeyEventProps, KeyComboEventProps> {
     for (const unit of remainingUnits) {
       if (!matchUnit(unit)) return
       this._unitIndex += 1
+    }
+
+    // A held modifier the combo does not name blocks it, unless an earlier
+    // sequence of the combo used it.
+    for (const keyPress of activeKeyPresses) {
+      if (
+        !matchedKeyPresses.has(keyPress) &&
+        !this._earlierSequenceKeyPresses.has(keyPress) &&
+        blockingModifiers.some(
+          (m) => keyPress.key === m || keyPress.aliases.has(m),
+        )
+      )
+        return reset()
     }
 
     this._matchedKeyPresses = matchedKeyPresses
@@ -396,6 +449,21 @@ export class KeyComboState<OriginalEvent, KeyEventProps, KeyComboEventProps> {
 
     // The combo is complete, so it is no longer partially typed.
     this._sequenceAdvancedAt = 0
+  }
+
+  private _advanceSequence(
+    activeKeyPresses: KeyPress<OriginalEvent, KeyEventProps>[],
+  ) {
+    this._earlierSequenceKeyPresses = new Set(
+      [...this._earlierSequenceKeyPresses, ...this._matchedKeyPresses].filter(
+        (p) => activeKeyPresses.includes(p),
+      ),
+    )
+    this._matchedKeyPresses = new Set()
+    this._movingToNextSequenceAt = 0
+    this._sequenceIndex += 1
+    this._sequenceAdvancedAt = Date.now()
+    this._unitIndex = 0
   }
 
   _wrapEvent(
