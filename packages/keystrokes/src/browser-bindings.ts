@@ -14,41 +14,33 @@ export type BrowserKeyEvent = KeyEvent<KeyboardEvent, BrowserKeyEventProps>
 export type BrowserKeyComboEvent = KeyComboEvent<
   KeyboardEvent,
   BrowserKeyEventProps,
-  // eslint-disable-next-line @typescript-eslint/ban-types
+  // eslint-disable-next-line @typescript-eslint/no-empty-object-type
   {}
 >
 
-// eslint-disable-next-line @typescript-eslint/ban-types
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
 export type BrowserKeyComboEventProps = {}
 
 export type MaybeBrowserKeyEventProps<OriginalEvent> =
   OriginalEvent extends KeyboardEvent
     ? BrowserKeyEventProps
-    : // eslint-disable-next-line @typescript-eslint/ban-types
+    : // eslint-disable-next-line @typescript-eslint/no-empty-object-type
       {}
 
 export type MaybeBrowserKeyComboEventProps<OriginalEvent> =
   OriginalEvent extends KeyboardEvent
     ? BrowserKeyComboEventProps
-    : // eslint-disable-next-line @typescript-eslint/ban-types
+    : // eslint-disable-next-line @typescript-eslint/no-empty-object-type
       {}
 
 // NOTE: These stubs are only used if the library is used in a non-browser
 // environment with default binders.
 const documentStub = {
-  /*
-  eslint-disable
-    @typescript-eslint/no-empty-function,
-    @typescript-eslint/no-unused-vars
-  */
+  /* eslint-disable @typescript-eslint/no-unused-vars */
   addEventListener: (..._: any[]): any => {},
   removeEventListener: (..._: any[]): any => {},
   dispatchEvent: (..._: any[]): any => {},
-  /*
-  eslint-enable
-    @typescript-eslint/no-empty-function,
-    @typescript-eslint/no-unused-vars
-  */
+  /* eslint-enable @typescript-eslint/no-unused-vars */
 }
 
 const navigatorStub = {
@@ -75,6 +67,22 @@ const maybeHandleMacOsCommandKeyReleased = (event: KeyboardEvent) => {
   if (!isMacOsCommandKeyPressed || event.key !== 'Meta') return
   isMacOsCommandKeyPressed = false
   dispatchKeyUpForAllActiveKeys()
+}
+
+// While the Command key is held MacOS also does not fire keyup events for any
+// other keys, so we release them ourselves right after they are pressed.
+const macOsModifierKeys = ['Meta', 'Shift', 'Control', 'Alt', 'CapsLock', 'Tab']
+const maybeReleaseKeyPressedWithMacOsCommandKey = (event: KeyboardEvent) => {
+  if (!isMacOsCommandKeyPressed || macOsModifierKeys.includes(event.key)) return
+  removeActiveKeyEvent(event)
+  getDoc().dispatchEvent(
+    new KeyboardEvent('keyup', {
+      key: event.key,
+      code: event.code,
+      bubbles: true,
+      cancelable: true,
+    }),
+  )
 }
 // ----------------
 
@@ -157,7 +165,8 @@ export const browserOnKeyPressedBinder: OnKeyEventBinder<
 > = (handler) => {
   try {
     const handlerWrapper = (e: KeyboardEvent) => {
-      if (cannotBeReleased(e)) return
+      // Browser autofill dispatches plain events without a key.
+      if (!e.key || cannotBeReleased(e)) return
 
       addActiveKeyEvent(e)
       maybeHandleMacOsCommandKeyPressed(e)
@@ -170,6 +179,8 @@ export const browserOnKeyPressedBinder: OnKeyEventBinder<
         composedPath: () => e.composedPath(),
         preventDefault: () => e.preventDefault(),
       })
+
+      maybeReleaseKeyPressedWithMacOsCommandKey(e)
     }
     getDoc().addEventListener('keydown', handlerWrapper)
     return () => getDoc().removeEventListener('keydown', handlerWrapper)

@@ -40,8 +40,7 @@ describe('new Keystrokes(options)', () => {
       let press: ((event: KeyEvent<EmptyObject, EmptyObject>) => void) | null =
         null
       let release:
-        | ((event: KeyEvent<EmptyObject, EmptyObject>) => void)
-        | null = null
+        ((event: KeyEvent<EmptyObject, EmptyObject>) => void) | null = null
 
       const onActive = vi.fn()
       const onInactive = vi.fn()
@@ -494,6 +493,27 @@ describe('new Keystrokes(options)', () => {
       expect(handler.onReleased).toBeCalledTimes(0)
     })
 
+    it('resets a combo if the sequence timeout passes before the sequence is released', () => {
+      vi.useFakeTimers()
+
+      const keystrokes = createTestKeystrokes()
+
+      const handler = vi.fn()
+      keystrokes.bindKeyCombo('a,b', handler)
+
+      keystrokes.press({ key: 'a' })
+      vi.advanceTimersByTime(keystrokes.sequenceTimeout + 1)
+      keystrokes.release({ key: 'a' })
+
+      keystrokes.press({ key: 'a' })
+      keystrokes.release({ key: 'a' })
+      keystrokes.press({ key: 'b' })
+
+      expect(handler).toBeCalledTimes(1)
+
+      vi.useRealTimers()
+    })
+
     it('will correctly handle escaped characters', () => {
       const keystrokes = createTestKeystrokes()
 
@@ -562,6 +582,141 @@ describe('new Keystrokes(options)', () => {
         }),
       )
     })
+
+    describe('/Overlapping Sequences/', () => {
+      it('only fires the sequence when its final key is also bound on its own', () => {
+        const keystrokes = createTestKeystrokes()
+
+        const sequenceHandler = { onPressed: vi.fn(), onReleased: vi.fn() }
+        const keyHandler = { onPressed: vi.fn(), onReleased: vi.fn() }
+        keystrokes.bindKeyCombo('control > k, m', sequenceHandler)
+        keystrokes.bindKeyCombo('m', keyHandler)
+
+        keystrokes.press({ key: 'control' })
+        keystrokes.press({ key: 'k' })
+        keystrokes.release({ key: 'k' })
+        keystrokes.release({ key: 'control' })
+        keystrokes.press({ key: 'm' })
+        keystrokes.release({ key: 'm' })
+
+        expect(sequenceHandler.onPressed).toBeCalledTimes(1)
+        expect(sequenceHandler.onReleased).toBeCalledTimes(1)
+        expect(keyHandler.onPressed).toBeCalledTimes(0)
+        expect(keyHandler.onReleased).toBeCalledTimes(0)
+      })
+
+      it('keeps the overlapped combo suppressed while the final key repeats', () => {
+        const keystrokes = createTestKeystrokes()
+
+        const sequenceHandler = vi.fn()
+        const keyHandler = vi.fn()
+        keystrokes.bindKeyCombo('a, b', sequenceHandler)
+        keystrokes.bindKeyCombo('b', keyHandler)
+
+        keystrokes.press({ key: 'a' })
+        keystrokes.release({ key: 'a' })
+        keystrokes.press({ key: 'b' })
+        keystrokes.press({ key: 'b' })
+        keystrokes.press({ key: 'b' })
+
+        expect(sequenceHandler).toBeCalledTimes(3)
+        expect(keyHandler).toBeCalledTimes(0)
+      })
+
+      it('fires the overlapped combo normally once the sequence is done', () => {
+        const keystrokes = createTestKeystrokes()
+
+        const sequenceHandler = vi.fn()
+        const keyHandler = vi.fn()
+        keystrokes.bindKeyCombo('a, b', sequenceHandler)
+        keystrokes.bindKeyCombo('b', keyHandler)
+
+        keystrokes.press({ key: 'a' })
+        keystrokes.release({ key: 'a' })
+        keystrokes.press({ key: 'b' })
+        keystrokes.release({ key: 'b' })
+
+        keystrokes.press({ key: 'b' })
+        keystrokes.release({ key: 'b' })
+
+        expect(sequenceHandler).toBeCalledTimes(1)
+        expect(keyHandler).toBeCalledTimes(1)
+      })
+
+      it('fires other combos normally when a key breaks out of the sequence', () => {
+        const keystrokes = createTestKeystrokes()
+
+        const sequenceHandler = vi.fn()
+        const xHandler = vi.fn()
+        const bHandler = vi.fn()
+        keystrokes.bindKeyCombo('a, b', sequenceHandler)
+        keystrokes.bindKeyCombo('x', xHandler)
+        keystrokes.bindKeyCombo('b', bHandler)
+
+        keystrokes.press({ key: 'a' })
+        keystrokes.release({ key: 'a' })
+        keystrokes.press({ key: 'x' })
+        keystrokes.release({ key: 'x' })
+        keystrokes.press({ key: 'b' })
+        keystrokes.release({ key: 'b' })
+
+        expect(xHandler).toBeCalledTimes(1)
+        expect(bHandler).toBeCalledTimes(1)
+        expect(sequenceHandler).toBeCalledTimes(0)
+      })
+
+      it('only fires the longest sequence when several are completed by the same key', () => {
+        const keystrokes = createTestKeystrokes()
+
+        const longHandler = vi.fn()
+        const shortHandler = vi.fn()
+        keystrokes.bindKeyCombo('a, b, c', longHandler)
+        keystrokes.bindKeyCombo('b, c', shortHandler)
+
+        keystrokes.press({ key: 'a' })
+        keystrokes.release({ key: 'a' })
+        keystrokes.press({ key: 'b' })
+        keystrokes.release({ key: 'b' })
+        keystrokes.press({ key: 'c' })
+
+        expect(longHandler).toBeCalledTimes(1)
+        expect(shortHandler).toBeCalledTimes(0)
+      })
+
+      // Differs from upstream, which suppresses `b` here. This fork only lets a
+      // sequence win once it completes, see "The most specific combo wins" in
+      // the readme.
+      it('fires a combo for a key that continues a sequence without completing it', () => {
+        const keystrokes = createTestKeystrokes()
+
+        const sequenceHandler = vi.fn()
+        const keyHandler = vi.fn()
+        keystrokes.bindKeyCombo('a, b, c', sequenceHandler)
+        keystrokes.bindKeyCombo('b', keyHandler)
+
+        keystrokes.press({ key: 'a' })
+        keystrokes.release({ key: 'a' })
+        keystrokes.press({ key: 'b' })
+
+        expect(keyHandler).toBeCalledTimes(1)
+      })
+
+      it('still fires a combo that is also the first step of a sequence', () => {
+        const keystrokes = createTestKeystrokes()
+
+        const sequenceHandler = vi.fn()
+        const gHandler = vi.fn()
+        keystrokes.bindKeyCombo('g, i', sequenceHandler)
+        keystrokes.bindKeyCombo('g', gHandler)
+
+        keystrokes.press({ key: 'g' })
+        keystrokes.release({ key: 'g' })
+        keystrokes.press({ key: 'i' })
+
+        expect(gHandler).toBeCalledTimes(1)
+        expect(sequenceHandler).toBeCalledTimes(1)
+      })
+    })
   })
 
   describe('#unbindKeyCombo(keyCombo, handler?)', () => {
@@ -583,6 +738,40 @@ describe('new Keystrokes(options)', () => {
 
       expect(handler1).toBeCalledTimes(3)
       expect(handler2).toBeCalledTimes(2)
+    })
+
+    it('will remove all handlers for a given key combo if no handler is given', () => {
+      const keystrokes = createTestKeystrokes()
+
+      const handler1 = vi.fn()
+      const handler2 = vi.fn()
+      keystrokes.bindKeyCombo('a+b', handler1)
+      keystrokes.bindKeyCombo('a+b', handler2)
+
+      keystrokes.unbindKeyCombo('a+b')
+
+      const handler3 = vi.fn()
+      keystrokes.bindKeyCombo('a+b', handler3)
+
+      keystrokes.press({ key: 'a' })
+      keystrokes.press({ key: 'b' })
+
+      expect(handler1).toBeCalledTimes(0)
+      expect(handler2).toBeCalledTimes(0)
+      expect(handler3).toBeCalledTimes(1)
+    })
+
+    it('will remove all handlers for a single key combo if no handler is given', () => {
+      const keystrokes = createTestKeystrokes()
+
+      const handler = vi.fn()
+      keystrokes.bindKeyCombo('a', handler)
+
+      keystrokes.unbindKeyCombo('a')
+
+      keystrokes.press({ key: 'a' })
+
+      expect(handler).toBeCalledTimes(0)
     })
   })
 

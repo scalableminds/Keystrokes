@@ -346,8 +346,8 @@ export class KeyComboState<OriginalEvent, KeyEventProps, KeyComboEventProps> {
     // going up changes nothing for it. A combo with no keys of its current
     // sequence held is always reset, so a key typed between `control + k` and
     // `b` still abandons the combo. If we are advancing to the next sequence
-    // but the timeout has passed then we do nothing. If no keys are pressed
-    // then we advance to the next sequence.
+    // but the timeout has passed then we reset. If no keys are pressed then we
+    // advance to the next sequence.
     if (hasReleasedKeys) {
       if (this._movingToNextSequenceAt === 0) {
         if (previousUnits.length === 0) return reset()
@@ -356,7 +356,8 @@ export class KeyComboState<OriginalEvent, KeyEventProps, KeyComboEventProps> {
         }
         return
       }
-      if (this._movingToNextSequenceAt + sequenceTimeout < Date.now()) return
+      if (this._movingToNextSequenceAt + sequenceTimeout < Date.now())
+        return reset()
       if (activeKeysCount !== 0) return
       this._movingToNextSequenceAt = 0
       this._sequenceIndex += 1
