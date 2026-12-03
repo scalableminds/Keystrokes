@@ -25,6 +25,7 @@ export declare class KeyComboState<OriginalEvent, KeyEventProps, KeyComboEventPr
     private _lastActiveKeyPresses;
     private _lastActiveKeyCount;
     private _isPressedWithFinalUnit;
+    private _matchedKeyPresses;
     constructor(keyCombo: string, keyComboEventMapper: KeyComboEventMapper<OriginalEvent, KeyEventProps, KeyComboEventProps>, handler?: Handler<KeyComboEvent<OriginalEvent, KeyEventProps, KeyComboEventProps>>);
     /**
      * Releases the combo if it is pressed and abandons any progress through its
@@ -37,6 +38,13 @@ export declare class KeyComboState<OriginalEvent, KeyEventProps, KeyComboEventPr
      */
     forceRelease(event?: KeyEvent<OriginalEvent, KeyEventProps>): void;
     private _resetProgress;
+    /**
+     * Whether the given held key is part of what this combo currently matches:
+     * the combo is pressed, or it completed a sequence and waits for the next one.
+     */
+    claims(keyPress: KeyPress<OriginalEvent, KeyEventProps>): boolean;
+    /** Whether this combo matches all held keys the other one does, and more. */
+    isMoreSpecificThan(other: KeyComboState<OriginalEvent, KeyEventProps, KeyComboEventProps>): boolean;
     isOwnHandler(handler: Handler<KeyComboEvent<OriginalEvent, KeyEventProps, KeyComboEventProps>>): boolean;
     executePressed(event: KeyEvent<OriginalEvent, KeyEventProps>): void;
     executeReleased(event: KeyEvent<OriginalEvent, KeyEventProps>): void;
