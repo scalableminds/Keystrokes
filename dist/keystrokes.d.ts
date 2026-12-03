@@ -46,6 +46,11 @@ export declare class Keystrokes<OriginalEvent = KeyboardEvent, KeyEventProps = M
     bindKeyCombo(keyCombo: string | string[], handler: Handler<KeyComboEvent<OriginalEvent, KeyEventProps, KeyComboEventProps>>): void;
     unbindKeyCombo(keyCombo: string | string[], handler?: Handler<KeyComboEvent<OriginalEvent, KeyEventProps, KeyComboEventProps>>): void;
     checkKey(key: string): boolean;
+    /**
+     * Whether the key combo's keys are held. Unlike a bound combo, this does not
+     * compete with other combos: while shift and f are held, `checkKeyCombo('f')`
+     * is true even if `shift + f` is bound.
+     */
     checkKeyCombo(keyCombo: string): boolean;
     checkKeyComboSequenceIndex(keyCombo: string): number;
     bindEnvironment(options?: BindEnvironmentOptions<OriginalEvent, KeyEventProps, KeyComboEventProps>): void;
@@ -64,6 +69,14 @@ export declare class Keystrokes<OriginalEvent = KeyboardEvent, KeyEventProps = M
     private _normalizeEvent;
     private _identityOf;
     private _handleKeyPress;
+    /**
+     * The most specific of the pressed combos win. First, a combo loses to any
+     * rival that matches all of its held keys and more (`shift + f` over `f`).
+     * Among the rest, the longest sequence wins (`control + k, b` over `b`). The
+     * order matters: a longer sequence that a shorter but more specific combo
+     * beats must not knock that combo out in turn, or nothing fires.
+     */
+    private _pickWinners;
     private _handleKeyRelease;
     private _identityOfKeyPress;
     private _updateKeyComboStates;

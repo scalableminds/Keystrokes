@@ -20,7 +20,7 @@ const M = {
   */
 }, B = {
   userAgent: ""
-}, K = () => typeof document < "u" ? document : M, I = () => typeof navigator < "u" ? navigator : B, L = () => I().userAgent.toLowerCase().includes("mac");
+}, m = () => typeof document < "u" ? document : M, I = () => typeof navigator < "u" ? navigator : B, L = () => I().userAgent.toLowerCase().includes("mac");
 let k = !1;
 const W = (n) => {
   !L() || n.key !== "Meta" || (k = !0);
@@ -38,7 +38,7 @@ const W = (n) => {
       bubbles: !0,
       cancelable: !0
     });
-    K().dispatchEvent(e);
+    m().dispatchEvent(e);
   }
   v.clear();
 }, F = (n) => {
@@ -54,7 +54,7 @@ const W = (n) => {
     const e = () => {
       A(), n();
     }, s = () => {
-      K().visibilityState === "hidden" && e();
+      m().visibilityState === "hidden" && e();
     };
     return addEventListener("blur", e), addEventListener("pagehide", e), addEventListener("visibilitychange", s), () => {
       removeEventListener("blur", e), removeEventListener("pagehide", e), removeEventListener("visibilitychange", s);
@@ -73,7 +73,7 @@ const W = (n) => {
         preventDefault: () => s.preventDefault()
       }));
     };
-    return K().addEventListener("keydown", e), () => K().removeEventListener("keydown", e);
+    return m().addEventListener("keydown", e), () => m().removeEventListener("keydown", e);
   } catch {
   }
 }, N = (n) => {
@@ -88,7 +88,7 @@ const W = (n) => {
         preventDefault: () => s.preventDefault()
       });
     };
-    return K().addEventListener("keyup", e), () => K().removeEventListener("keyup", e);
+    return m().addEventListener("keyup", e), () => m().removeEventListener("keyup", e);
   } catch {
   }
 };
@@ -116,7 +116,7 @@ class w {
     this._isPressed && ((s = this._onReleased) == null || s.call(this, e)), this._isPressed = !1;
   }
 }
-const l = class l {
+const y = class y {
   constructor(e, s, t = {}) {
     r(this, "_normalizedKeyCombo");
     r(this, "_parsedKeyCombo");
@@ -130,35 +130,35 @@ const l = class l {
     r(this, "_lastActiveKeyCount");
     r(this, "_isPressedWithFinalUnit");
     r(this, "_matchedKeyPresses");
-    this._normalizedKeyCombo = l.normalizeKeyCombo(e), this._parsedKeyCombo = l.parseKeyCombo(e), this._handlerState = new w(t), this._keyComboEventMapper = s, this._movingToNextSequenceAt = 0, this._sequenceIndex = 0, this._sequenceAdvancedAt = 0, this._unitIndex = 0, this._lastActiveKeyPresses = [], this._lastActiveKeyCount = 0, this._isPressedWithFinalUnit = null, this._matchedKeyPresses = /* @__PURE__ */ new Set();
+    this._normalizedKeyCombo = y.normalizeKeyCombo(e), this._parsedKeyCombo = y.parseKeyCombo(e), this._handlerState = new w(t), this._keyComboEventMapper = s, this._movingToNextSequenceAt = 0, this._sequenceIndex = 0, this._sequenceAdvancedAt = 0, this._unitIndex = 0, this._lastActiveKeyPresses = [], this._lastActiveKeyCount = 0, this._isPressedWithFinalUnit = null, this._matchedKeyPresses = /* @__PURE__ */ new Set();
   }
   static parseKeyCombo(e) {
-    if (l._parseCache[e])
-      return l._parseCache[e];
+    if (y._parseCache[e])
+      return y._parseCache[e];
     const s = e.toLowerCase();
     let t = "", i = [], o = [i], a = [o];
-    const y = [a];
-    let h = !1;
-    for (let c = 0; c < e.length; c += 1)
-      if (s[c] === "\\")
-        h = !0;
-      else if ((s[c] === "+" || s[c] === ">" || s[c] === ",") && !h) {
+    const d = [a];
+    let c = !1;
+    for (let h = 0; h < e.length; h += 1)
+      if (s[h] === "\\")
+        c = !0;
+      else if ((s[h] === "+" || s[h] === ">" || s[h] === ",") && !c) {
         if (t)
           throw new Error("cannot have two operators in a row");
-        t = s[c];
+        t = s[h];
       } else
-        s[c].match(/[^\s]/) && (t && (t === "," ? (i = [], o = [i], a = [o], y.push(a)) : t === ">" ? (i = [], o = [i], a.push(o)) : t === "+" && (i = [], o.push(i)), t = ""), h = !1, i.push(s[c]));
-    const d = y.map((c) => c.map((m) => m.map((u) => u.join(""))));
-    return l._parseCache[e] = d, d;
+        s[h].match(/[^\s]/) && (t && (t === "," ? (i = [], o = [i], a = [o], d.push(a)) : t === ">" ? (i = [], o = [i], a.push(o)) : t === "+" && (i = [], o.push(i)), t = ""), c = !1, i.push(s[h]));
+    const l = d.map((h) => h.map((K) => K.map((u) => u.join(""))));
+    return y._parseCache[e] = l, l;
   }
   static stringifyKeyCombo(e) {
     return e.map((s) => s.map((t) => t.map((i) => i === "+" ? "\\+" : i === ">" ? "\\>" : i === "," ? "\\," : i).join("+")).join(">")).join(",");
   }
   static normalizeKeyCombo(e) {
-    if (l._normalizationCache[e])
-      return l._normalizationCache[e];
+    if (y._normalizationCache[e])
+      return y._normalizationCache[e];
     const s = this.stringifyKeyCombo(this.parseKeyCombo(e));
-    return l._normalizationCache[e] = s, s;
+    return y._normalizationCache[e] = s, s;
   }
   get isPressed() {
     return !!this._isPressedWithFinalUnit;
@@ -187,7 +187,7 @@ const l = class l {
     })), this._isPressedWithFinalUnit = null), this._resetProgress();
   }
   _resetProgress() {
-    this._movingToNextSequenceAt = 0, this._sequenceIndex = 0, this._sequenceAdvancedAt = 0, this._unitIndex = 0, this._lastActiveKeyPresses.length = 0;
+    this._movingToNextSequenceAt = 0, this._sequenceIndex = 0, this._sequenceAdvancedAt = 0, this._unitIndex = 0, this._lastActiveKeyPresses.length = 0, this._matchedKeyPresses = /* @__PURE__ */ new Set();
   }
   /**
    * Whether the given held key is part of what this combo currently matches:
@@ -237,22 +237,13 @@ const l = class l {
       this._resetProgress(), this._handlerState.isEmpty && (this._isPressedWithFinalUnit = null);
     };
     this._sequenceAdvancedAt !== 0 && this._sequenceAdvancedAt + s < Date.now() && o();
-    const a = this._parsedKeyCombo[this._sequenceIndex], y = a.slice(0, this._unitIndex), h = a.slice(this._unitIndex);
-    if (i) {
-      if (this._movingToNextSequenceAt === 0)
-        return o();
-      if (this._movingToNextSequenceAt + s < Date.now() || t !== 0)
-        return;
-      this._movingToNextSequenceAt = 0, this._sequenceIndex += 1, this._sequenceAdvancedAt = Date.now(), this._unitIndex = 0;
-      return;
-    }
-    const d = /* @__PURE__ */ new Set();
-    let c = 0;
-    const m = (u) => {
+    const a = this._parsedKeyCombo[this._sequenceIndex], d = a.slice(0, this._unitIndex), c = a.slice(this._unitIndex), l = /* @__PURE__ */ new Set();
+    let h = 0;
+    const K = (u) => {
       const P = [];
       for (const b of u) {
         let C = -1;
-        for (let p = c; p < e.length; p += 1)
+        for (let p = h; p < e.length; p += 1)
           if (e[p].key === b || e[p].aliases.has(b)) {
             C = p;
             break;
@@ -262,19 +253,33 @@ const l = class l {
         P.push(C);
       }
       for (const b of P)
-        d.add(e[b]);
-      return c = Math.max(...P) + 1, !0;
+        l.add(e[b]);
+      return h = Math.max(...P) + 1, !0;
     };
-    for (const u of y)
-      if (!m(u))
+    if (i) {
+      if (this._movingToNextSequenceAt === 0) {
+        if (d.length === 0)
+          return o();
+        for (const u of d)
+          if (!K(u))
+            return o();
+        return;
+      }
+      if (this._movingToNextSequenceAt + s < Date.now() || t !== 0)
+        return;
+      this._movingToNextSequenceAt = 0, this._sequenceIndex += 1, this._sequenceAdvancedAt = Date.now(), this._unitIndex = 0;
+      return;
+    }
+    for (const u of d)
+      if (!K(u))
         return o();
     if (this._movingToNextSequenceAt === 0) {
-      for (const u of h) {
-        if (!m(u))
+      for (const u of c) {
+        if (!K(u))
           return;
         this._unitIndex += 1;
       }
-      if (this._matchedKeyPresses = d, this._lastActiveKeyPresses[this._sequenceIndex] = e.slice(0), this._sequenceIndex < this._parsedKeyCombo.length - 1) {
+      if (this._matchedKeyPresses = l, this._lastActiveKeyPresses[this._sequenceIndex] = e.slice(0), this._sequenceIndex < this._parsedKeyCombo.length - 1) {
         this._movingToNextSequenceAt = Date.now();
         return;
       }
@@ -290,8 +295,8 @@ const l = class l {
     };
   }
 };
-r(l, "_parseCache", {}), r(l, "_normalizationCache", {});
-let _ = l;
+r(y, "_parseCache", {}), r(y, "_normalizationCache", {});
+let _ = y;
 const D = 1e3;
 class E {
   constructor(e = {}) {
@@ -380,6 +385,11 @@ class E {
   checkKey(e) {
     return e = e.toLowerCase(), this._activeKeyPresses.some((s) => s.key === e || s.aliases.has(e));
   }
+  /**
+   * Whether the key combo's keys are held. Unlike a bound combo, this does not
+   * compete with other combos: while shift and f are held, `checkKeyCombo('f')`
+   * is true even if `shift + f` is bound.
+   */
   checkKeyCombo(e) {
     return this._ensureCachedKeyComboState(e).isPressed;
   }
@@ -452,34 +462,48 @@ class E {
     e = this._normalizeEvent(e);
     const s = this._handlerStates[e.key];
     if (s)
-      for (const h of s)
-        h.executePressed(e);
-    for (let h = 0; h < e.aliases.length; h += 1) {
-      const d = this._handlerStates[e.aliases[h]];
-      if (d)
-        for (const c of d)
-          c.executePressed(e);
+      for (const c of s)
+        c.executePressed(e);
+    for (let c = 0; c < e.aliases.length; c += 1) {
+      const l = this._handlerStates[e.aliases[c]];
+      if (l)
+        for (const h of l)
+          h.executePressed(e);
     }
     const t = this._identityOf(e), i = this._activeKeyMap.get(t);
     if (i)
       i.key = e.key, i.aliases = new Set(e.aliases), i.event = e;
     else {
-      const h = {
+      const c = {
         key: e.key,
         aliases: new Set(e.aliases),
         identity: t,
         event: e
       };
-      this._activeKeyMap.set(t, h), this._activeKeyPresses.push(h);
+      this._activeKeyMap.set(t, c), this._activeKeyPresses.push(c);
     }
     this._updateKeyComboStates();
-    const o = this._activeKeyMap.get(t), a = this._keyComboStatesArray.filter((h) => h.claims(o)), y = a.filter((h) => h.isPressed);
-    if (y.length > 0) {
-      const h = Math.max(...y.map((c) => c.sequenceLength)), d = this._keyCombosPressedByKey.get(t) ?? [];
-      for (const c of y)
-        c.sequenceLength === h && (a.some((m) => m.isMoreSpecificThan(c)) || (c.executePressed(e), d.includes(c) || d.push(c)));
-      d.length > 0 && this._keyCombosPressedByKey.set(t, d);
+    const o = this._activeKeyMap.get(t), a = this._keyComboStatesArray.filter((c) => c.claims(o)), d = this._pickWinners(a.filter((c) => c.isPressed), a);
+    if (d.length > 0) {
+      const c = this._keyCombosPressedByKey.get(t) ?? [];
+      for (const l of d)
+        l.executePressed(e), c.includes(l) || c.push(l);
+      this._keyCombosPressedByKey.set(t, c);
     }
+  }
+  /**
+   * The most specific of the pressed combos win. First, a combo loses to any
+   * rival that matches all of its held keys and more (`shift + f` over `f`).
+   * Among the rest, the longest sequence wins (`control + k, b` over `b`). The
+   * order matters: a longer sequence that a shorter but more specific combo
+   * beats must not knock that combo out in turn, or nothing fires.
+   */
+  _pickWinners(e, s) {
+    const t = e.filter((o) => !s.some((a) => a.isMoreSpecificThan(o)));
+    if (t.length === 0)
+      return [];
+    const i = Math.max(...t.map((o) => o.sequenceLength));
+    return t.filter((o) => o.sequenceLength === i);
   }
   _handleKeyRelease(e) {
     if (e.key == null) {
@@ -500,10 +524,10 @@ class E {
       for (const a of i)
         a.executeReleased(e);
     for (let a = 0; a < e.aliases.length; a += 1) {
-      const y = this._handlerStates[e.aliases[a]];
-      if (y)
-        for (const h of y)
-          h.executeReleased(e);
+      const d = this._handlerStates[e.aliases[a]];
+      if (d)
+        for (const c of d)
+          c.executeReleased(e);
     }
     if (this._activeKeyMap.has(s)) {
       this._activeKeyMap.delete(s);
