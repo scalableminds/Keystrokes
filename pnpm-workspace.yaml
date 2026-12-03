@@ -3,3 +3,7 @@ packages:
 allowBuilds:
   esbuild: true
 minimumReleaseAge: 1440
+overrides:
+  minimatch@<11.0.1: ^11.0.1
+  glob@<14.0.2: ^14.0.2
+  cross-spawn@<7.1.0: ^7.1.2

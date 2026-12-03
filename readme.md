@@ -66,9 +66,13 @@ If node modules aren't an option for you, you can use an npm CDN such as
 
 ```html
 <!-- ESM -->
-<script src="https://unpkg.com/browse/@rwh/keystrokes@latest/dist/keystrokes.js">
-<!-- UMD -->
-<script src="https://unpkg.com/browse/@rwh/keystrokes@latest/dist/keystrokes.umd.cjs">
+<script type="module">
+import { bindKey } from 'https://cdn.jsdelivr.net/npm/@rwh/keystrokes@latest/dist/keystrokes.js'
+bindKey('a', () => console.log('you pressed a'))
+</script>
+
+<!-- Global -->
+<script src="https://cdn.jsdelivr.net/npm/@rwh/keystrokes@latest"></script>
 <script>
 keystrokes.bindKey('a', () => console.log('you pressed a'))
 </script>
@@ -220,6 +224,26 @@ const keyIsPressed = checkKey('a')
 // keyComboIsPressed will be true if control then y was pressed and r is pressed.
 // It will be false otherwise.
 const keyComboIsPressed = checkKeyCombo('control > y, r')
+```
+
+### Holding Several Keys at Once
+
+Browsers only repeat the most recently pressed key, so if you hold `w` and then
+`a`, handlers bound to `w` will stop being called with repeats even though `w`
+is still held. For things like games where several keys are held at the same
+time, check the keys from your game loop instead of relying on key repeat.
+
+```js
+import { checkKey } from '@rwh/keystrokes'
+
+const update = () => {
+  if (checkKey('w')) player.y -= 1
+  if (checkKey('a')) player.x -= 1
+  if (checkKey('s')) player.y += 1
+  if (checkKey('d')) player.x += 1
+  requestAnimationFrame(update)
+}
+requestAnimationFrame(update)
 ```
 
 ## Using Keystrokes with React
@@ -552,7 +576,16 @@ replaced. Otherwise the keyup would not release `f`.
 The motivation is that shortcuts are frequently sub-combos of one another: in
 WEBKNOSSOS `b` sets a branch point while `control + k, b` switches to the brush
 tool. Without this, completing the longer combo also fires the shorter one. Only
-the most specific match should win. *The first rule was offered upstream as a PR.*
+the most specific match should win.
+
+Upstream 1.6.0 added its own version of this ("Make sequences greedy",
+RobertWHurst/Keystrokes@acb6900). We did not take it, because the rules above
+already cover it and the two approaches would fight each other. One difference
+remains: upstream also suppresses a single-key combo when that key continues a
+sequence without completing it. With `a, b, c` and `b` bound, typing `a` and
+then `b` fires `b` here, and upstream fires nothing. None of the WEBKNOSSOS
+shortcuts is a sequence of more than two parts, so this case does not come up
+there.
 
 Invariant to preserve: **a more specific combo suppresses the others for exactly
 as long as it is physically held, and not one event longer.** A combo that stays
@@ -607,6 +640,9 @@ propagation of key events. Related: [#49](https://github.com/RobertWHurst/Keystr
   dropping one is what strands a key. Likely also covers
   [#50](https://github.com/RobertWHurst/Keystrokes/issues/50) and
   [#55](https://github.com/RobertWHurst/Keystrokes/issues/55). *Upstreamable.*
+  Upstream 1.6.0 ignores keydowns and keyups without a key. We take the keydown
+  part only: `_handleKeyRelease` recovers the key of a keyup without one from
+  the tracked keydown.
 
 ### 7. Unrelated held keys do not block a combo
 
@@ -704,7 +740,7 @@ Thank you!
 [turbopack]: https://turbo.build/pack
 [webpack]: https://webpack.js.org
 [jsdelivr]: https://www.jsdelivr.com/package/npm/@rwh/keystrokes
-[unpkg]: https://unpkg.com/browse/@rwh/keystrokes@latest/
+[unpkg]: https://unpkg.com/@rwh/keystrokes@latest/
 [key-names]: https://developer.mozilla.org/en-US/docs/Web/API/UI_Events/Keyboard_event_key_values
 [key]: https://developer.mozilla.org/en-US/docs/Web/API/KeyboardEvent/key
 [code]: https://developer.mozilla.org/en-US/docs/Web/API/KeyboardEvent/code
